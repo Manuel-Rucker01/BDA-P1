@@ -185,6 +185,24 @@ def test_earnings_up_to_date_is_a_no_op(dirs):
     assert info["up_to_date"] and _files(alt) == before
 
 
+def test_earnings_only_holidays_since_snapshot_is_a_no_op(dirs):
+    """2026-11-27 run: the snapshot covered Wed 2026-11-25 and the only day to add
+    was Thanksgiving. No EDGAR index exists for it; that is not a failure."""
+    from DataAnalysisPipeline2.v3 import earnlive
+    alt, fund = dirs
+    kept = earnings.read_snapshot(alt)["kept"]
+    earnings.build_snapshot(alt, raw=sr.kept_to_raw(kept), as_of=pd.Timestamp("2026-11-25"), today=pd.Timestamp("2026-11-26"))
+    assert earnlive._business_days("2026-11-26", "2026-11-26") == []
+    before = _files(alt)
+    info = sr.refresh_earnings("2026-11-26", out=alt, fund_dir=fund, today="2026-11-27",
+                               fetch=lambda *a, **k: pytest.fail("no fetch when there is no filing day"))
+    assert info["up_to_date"] and info["no_filing_days"] and _files(alt) == before
+    # a real business day in the range still has to be covered
+    with pytest.raises(sr.RefreshFailed):
+        sr.refresh_earnings("2026-11-27", out=alt, fund_dir=fund, today="2026-11-28",
+                            fetch=lambda *a, **k: (pd.DataFrame(), None, {"days": 0}))
+
+
 # --------------------------------------------------------------------------- #
 # fundamentals
 # --------------------------------------------------------------------------- #

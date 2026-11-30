@@ -168,6 +168,10 @@ def refresh_earnings(end, *, out: str = ALT_DIR, fund_dir: str = FUND_DIR, today
     start = as_of + pd.Timedelta(days=1)
     if start > end:
         return {"as_of": str(as_of.date()), "up_to_date": True}
+    if not earnlive._business_days(start, end):
+        # Only weekends / holidays since the snapshot (e.g. the run after Thanksgiving):
+        # EDGAR published no daily index, so there is nothing to add and nothing failed.
+        return {"as_of": str(as_of.date()), "up_to_date": True, "no_filing_days": True}
     ciks = universe_ciks(fund_dir) | set(snap["kept"]["cik"].astype("int64"))
     f, covered, info = fetch(start, end, ciks, client=client, log=log)
     if covered is None:
