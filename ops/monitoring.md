@@ -8,7 +8,9 @@ Alert rules: rolling 3-period IC < 0; >= 3 features with PSI > 0.25; book trails
 
 ## Account `monthly`
 
-No recorded predictions with realised data yet.
+| decision | end | status | model | n | IC | D10-D1 | book | SPY | EW | book-SPY | book-EW | IC roll3 | IC roll6 |
+|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2026-11-05 | 2026-11-30 | open | `sha256:c48c5b45f93d` | 1648 | +0.099 | +2.92% | +1.07% | -0.01% | -0.59% | +1.08% | +1.66% | – | – |
 
 **Verdict**
 
