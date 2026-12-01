@@ -405,3 +405,24 @@ def test_v3_knobs_are_env_overridable(monkeypatch):
         monkeypatch.delenv("BDA_LS_GROSS")
         importlib.reload(config)
     assert config.MIN_TRADE_PCT == 0.0025 and config.V3_K == 30 and config.LS_GROSS == 1.6
+
+
+def test_v3_alpaca_credentials_follow_the_active_account(monkeypatch):
+    """A stateless runner only has the active account's keys. On 2026-12-01 the
+    v3 client asked for 'weekly' inside the monthly bot, raised, and the altall
+    signal fell back to production (and ACTIVE_ACCOUNT was overwritten)."""
+    from DataAnalysisPipeline2.v3 import _alpaca
+    seen = []
+
+    def fake_resolve(name=None):
+        seen.append(name)
+        return {"configured": name == "monthly", "api_key": "k", "secret_key": "s"}
+
+    monkeypatch.setattr(config, "resolve_account", fake_resolve)
+    monkeypatch.delenv("BDA_V3_ALPACA_ACCOUNT", raising=False)
+    monkeypatch.setenv("ACTIVE_ACCOUNT", "monthly")
+    assert _alpaca.credentials()[:2] == ("k", "s")
+    assert seen == ["monthly"] and os.environ["ACTIVE_ACCOUNT"] == "monthly"
+    monkeypatch.setenv("BDA_V3_ALPACA_ACCOUNT", "weekly")      # explicit override still wins
+    with pytest.raises(RuntimeError):
+        _alpaca.credentials()

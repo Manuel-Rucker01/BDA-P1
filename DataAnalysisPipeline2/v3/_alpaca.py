@@ -97,9 +97,14 @@ _INVALID_SYMBOL = re.compile(r"invalid symbol[s]?:\s*([^\s\"',}]+)", re.I)
 
 def credentials(account: str | None = None) -> tuple[str, str, str]:
     """(api_key, secret_key, trading_url) for ``account`` (default env
-    ``BDA_V3_ALPACA_ACCOUNT`` or 'weekly'). The weekly account's data key is used
-    so the bulk download does not eat the other processes' rate limit."""
-    account = account or os.environ.get("BDA_V3_ALPACA_ACCOUNT", "weekly")
+    ``BDA_V3_ALPACA_ACCOUNT``, else the already-active ``ACTIVE_ACCOUNT``, else
+    'weekly'). Offline the weekly account's data key is used so the bulk download
+    does not eat the other processes' rate limit; inside the bot the active
+    account is the only one with keys (CI has only the monthly secrets -- the
+    2026-12-01 rebalance fell back to the production signal because this asked
+    for 'weekly')."""
+    account = (account or os.environ.get("BDA_V3_ALPACA_ACCOUNT")
+               or os.environ.get("ACTIVE_ACCOUNT") or "weekly")
     os.environ["ACTIVE_ACCOUNT"] = account  # must precede the config import
     from DataAnalysisPipeline2.trading_agent import config
     acct = config.resolve_account(account)
