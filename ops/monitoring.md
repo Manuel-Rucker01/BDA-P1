@@ -10,10 +10,10 @@ Alert rules: rolling 3-period IC < 0; >= 3 features with PSI > 0.25; book trails
 
 | decision | end | status | model | n | IC | D10-D1 | book | SPY | EW | book-SPY | book-EW | IC roll3 | IC roll6 |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 2026-11-05 | 2026-11-30 | open | `sha256:c48c5b45f93d` | 1648 | +0.099 | +2.92% | +1.07% | -0.01% | -0.59% | +1.08% | +1.66% | – | – |
+| 2026-11-05 | 2026-11-30 | closed | `sha256:c48c5b45f93d` | 1648 | +0.099 | +2.92% | +1.07% | -0.01% | -0.59% | +1.08% | +1.66% | – | – |
 
 **Verdict**
 
 - Rolling IC (closed periods): 3-period –, 6-period – (needs >= 3 closed periods)
-- Feature drift (2026-11-05): skipped -- no feature_profile in the model manifest -- drift not computed.
+- Feature drift (2026-11-30): 2 of 65 features with PSI > 0.25 (net_issuance_12m 1.21, daily_return_lag_5 0.25)
 - OK: no alert rule triggered.

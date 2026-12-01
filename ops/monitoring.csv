@@ -1,2 +1,2 @@
 account,decision_date,end_date,status,model_id,n_sessions,n_eligible,n_held,ic,spread_d10_d1,book_return,spy_return,ew_return,excess_vs_spy,excess_vs_ew,book_coverage
-monthly,2026-11-05,2026-11-30,open,sha256:c48c5b45f93d,16,1648,30,0.099057,0.029207,0.010701,-0.000109,-0.005938,0.010810,0.016639,1.000000
+monthly,2026-11-05,2026-11-30,closed,sha256:c48c5b45f93d,16,1648,30,0.099057,0.029207,0.010701,-0.000109,-0.005938,0.010810,0.016639,1.000000
