@@ -1,0 +1,35 @@
+name: Dashboard site (Pages)
+
+# Publishes ops/site/index.html (static; the numbers come from the
+# `dashboard-data` branch, see dashboard_live.yml) to GitHub Pages.
+
+on:
+  push:
+    branches: [main]
+    paths: ["ops/site/index.html", ".github/workflows/dashboard_pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: bda-dashboard-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir _site && cp ops/site/index.html _site/index.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4

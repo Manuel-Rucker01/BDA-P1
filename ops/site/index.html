@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modelo de trading en papel</title>
+<meta name="robots" content="noindex">
+<style>
+:root{--bg:#f6f5f1;--panel:#fff;--fg:#1b1b19;--muted:#6b6a64;--line:#e3e1d9;--a:#1f6feb;--b:#9a988f;--ok:#177245;--bad:#b3261e;--warn:#9a6700}
+@media (prefers-color-scheme:dark){:root{--bg:#141413;--panel:#1e1e1c;--fg:#ecebe6;--muted:#a09e96;--line:#32312d;--a:#6ea8ff;--b:#7d7b74;--ok:#4cc38a;--bad:#ff7b72;--warn:#e3b341}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:980px;margin:0 auto;padding:24px 16px 48px;display:flex;flex-direction:column;gap:24px}
+h1{font:400 30px/1.15 Georgia,"Times New Roman",serif;margin:0}
+h2{font-size:17px;font-weight:600;margin:0 0 10px}
+p{margin:0}
+.muted{color:var(--muted);font-size:13px}
+.lead{font-size:18px;margin-top:10px;max-width:60ch}
+.status{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin-top:10px;font-size:13px;color:var(--muted)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--b);margin-right:6px;vertical-align:baseline}
+.dot.on{background:var(--ok)}
+.stale{color:var(--warn)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.label{font-size:13px;color:var(--muted)}
+.big{font:400 30px/1.2 Georgia,"Times New Roman",serif;font-variant-numeric:tabular-nums;margin:4px 0}
+.vs{display:grid;grid-template-columns:1fr auto;gap:2px 12px;font-size:14px;font-variant-numeric:tabular-nums;margin-top:6px}
+.vs span:nth-child(odd){color:var(--muted)}
+.vs span:nth-child(even){text-align:right}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--muted);margin-bottom:6px}
+.sw{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.chart{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 6px 4px;min-height:320px;touch-action:pan-y}
+.chart svg{display:block;width:100%;height:300px}
+.chart text{fill:var(--muted);font-size:12px}
+.tip{position:absolute;top:12px;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums;box-shadow:0 4px 14px rgba(0,0,0,.15)}
+.tablewrap{max-height:460px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
+th{position:sticky;top:0;background:var(--panel);font-size:12px;font-weight:600;color:var(--muted);text-align:right;padding:9px 12px;border-bottom:1px solid var(--line)}
+td{text-align:right;padding:7px 12px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+tr:last-child td{border-bottom:0}
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;font-size:14px}
+summary{cursor:pointer;font-weight:600}
+details p{margin-top:8px;max-width:75ch}
+.err{background:var(--panel);border:1px solid var(--bad);border-radius:10px;padding:12px 16px;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Modelo de trading en papel</h1>
+  <p class="lead" id="lead">Cargando los datos…</p>
+  <div class="status"><span><i class="dot" id="dot"></i><span id="mercado">—</span></span><span id="actualizado">—</span></div>
+</header>
+
+<div class="err" id="err" hidden>No se pudieron cargar los datos. La página vuelve a intentar sola en dos minutos.</div>
+
+<section class="cards" aria-label="Resumen">
+  <div class="card"><div class="label">Valor de la cuenta</div><div class="big" id="valor">—</div><div class="muted" id="valor-sub">—</div></div>
+  <div class="card"><div class="label">Desde el inicio</div><div class="big" id="total">—</div>
+    <div class="vs"><span>S&amp;P 500</span><span id="total-sp">—</span><span>Diferencia</span><span id="total-dif">—</span></div></div>
+  <div class="card"><div class="label" id="hoy-label">Hoy</div><div class="big" id="hoy">—</div>
+    <div class="vs"><span>S&amp;P 500</span><span id="hoy-sp">—</span><span>Diferencia</span><span id="hoy-dif">—</span></div></div>
+  <div class="card"><div class="label">Este mes</div><div class="big" id="mes">—</div>
+    <div class="vs"><span>S&amp;P 500</span><span id="mes-sp">—</span><span>Diferencia</span><span id="mes-dif">—</span></div></div>
+</section>
+
+<section>
+  <h2>La cuenta contra el S&amp;P 500</h2>
+  <div class="legend"><span><i class="sw" style="background:var(--a)"></i>Cuenta del modelo</span><span><i class="sw" style="background:var(--b)"></i>Los mismos 100.000 dólares en el S&amp;P 500</span></div>
+  <div class="chart" id="chart"></div>
+</section>
+
+<section class="cards" aria-label="Riesgo">
+  <div class="card"><div class="label">Caída desde el máximo</div><div class="big" id="caida">—</div><div class="muted" id="caida-sub">—</div></div>
+  <div class="card"><div class="label">Apalancamiento</div><div class="big" id="apal">—</div><div class="muted" id="apal-sub">—</div></div>
+  <div class="card"><div class="label">Último rebalanceo</div><div class="big" id="reb">—</div><div class="muted" id="reb-sub">—</div></div>
+</section>
+
+<section>
+  <h2 id="pos-title">Posiciones</h2>
+  <div class="tablewrap"><table><thead><tr><th>Acción</th><th>Peso</th><th>Valor</th><th>Hoy</th><th>Desde la compra</th></tr></thead><tbody id="pos"></tbody></table></div>
+</section>
+
+<details>
+  <summary>Qué es esto y cómo leerlo</summary>
+  <p>Es una simulación con dinero ficticio: un programa elige acciones de Estados Unidos una vez por mes, en los tres primeros días hábiles, y opera solo en el simulador del bróker Alpaca. No hay dinero real en juego.</p>
+  <p>La comparación es contra el S&amp;P 500, medido con el fondo SPY e incluyendo dividendos: la línea gris muestra cuánto valdrían hoy 100.000 dólares puestos en ese fondo el 6 de noviembre de 2026, el día en que arrancó la cuenta.</p>
+  <p>Apalancamiento es cuánto hay invertido por cada dólar de la cuenta; por encima de 1 significa que una parte se compró con dinero prestado. Si la cuenta cae más que el límite indicado desde su máximo, el programa deja de operar.</p>
+  <p>Mientras la bolsa está abierta los datos se renuevan cada dos minutos aproximadamente, y el precio del S&amp;P 500 llega con unos 15 minutos de demora. Nada de esto es una recomendación de inversión.</p>
+</details>
+</main>
+<script>
+const REPO = 'Manuel-Rucker01/BDA-P1', BRANCH = 'dashboard-data';
+const SOURCES = [
+  ['https://api.github.com/repos/' + REPO + '/contents/data.json?ref=' + BRANCH, {headers: {Accept: 'application/vnd.github.raw+json'}}],
+  ['https://raw.githubusercontent.com/' + REPO + '/' + BRANCH + '/data.json', {}]
+];
+const MESES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const $ = (id) => document.getElementById(id);
+const usd = (v) => '$' + Math.round(v).toLocaleString('es-AR');
+const num = (v, n) => Math.abs(v).toLocaleString('es-AR', {minimumFractionDigits: n, maximumFractionDigits: n});
+const sign = (v) => (v > 0 ? '+' : v < 0 ? '−' : '');
+const pct = (v) => sign(v) + num(v, 2) + '%';
+const pts = (v) => sign(v) + num(v, 2) + ' pts';
+const dia = (s) => { const p = s.split('-'); return (+p[2]) + ' ' + MESES[+p[1] - 1]; };
+const setPct = (id, v, f) => { const e = $(id); e.textContent = (f || pct)(v); e.className = (e.className.replace(/\b(ok|bad)\b/g, '') + ' ' + (v >= 0 ? 'ok' : 'bad')).trim(); };
+let DATA = null;
+
+async function load() {
+  for (const [url, opt] of SOURCES) {
+    try {
+      const r = await fetch(url, Object.assign({cache: 'no-store'}, opt));
+      if (!r.ok) continue;
+      const d = await r.json();
+      if (d && d.curva && (!DATA || d.actualizado_utc >= DATA.actualizado_utc)) DATA = d;
+      if (d && d.curva) break;
+    } catch (e) { /* try the next source */ }
+  }
+  $('err').hidden = !!DATA;
+  if (DATA) render(DATA);
+}
+
+function trio(prefix, o) {
+  setPct(prefix, o.cuenta_pct); setPct(prefix + '-sp', o.sp500_pct);
+  setPct(prefix + '-dif', o.cuenta_pct - o.sp500_pct, pts);
+}
+
+function render(d) {
+  const dif = d.total.cuenta_pct - d.total.sp500_pct;
+  $('lead').textContent = 'Desde el ' + dia(d.inicio.fecha) + ' la cuenta rinde ' + pct(d.total.cuenta_pct) +
+    ' y el S&P 500 ' + pct(d.total.sp500_pct) + ': ' + num(dif, 2) + ' puntos ' + (dif >= 0 ? 'a favor' : 'en contra') + ' del modelo.';
+  $('dot').className = 'dot' + (d.mercado_abierto ? ' on' : '');
+  $('mercado').textContent = d.mercado_abierto ? 'Bolsa abierta' : 'Bolsa cerrada';
+  $('valor').textContent = usd(d.valor_usd);
+  $('valor-sub').textContent = 'Arrancó con ' + usd(d.inicio.usd) + ' de dinero ficticio';
+  trio('total', d.total);
+  if (d.hoy) { $('hoy-label').textContent = d.mercado_abierto ? 'Hoy' : 'Última jornada (' + dia(d.hoy.fecha) + ')'; trio('hoy', d.hoy); }
+  trio('mes', d.mes);
+  $('caida').textContent = num(d.caida.desde_max_pct, 1) + '%';
+  $('caida-sub').textContent = 'Máximo ' + usd(d.caida.maximo_usd) + '. El programa deja de operar si llega a ' + num(d.caida.limite_pct, 0) + '%';
+  $('apal').textContent = num(d.apalancamiento, 2) + '×';
+  $('apal-sub').textContent = d.prestamo_usd > 0 ? 'Préstamo: ' + usd(d.prestamo_usd) : 'Sin dinero prestado';
+  const rb = d.rebalanceo || {};
+  $('reb').textContent = rb.fecha ? dia(rb.fecha) : '—';
+  $('reb-sub').textContent = rb.fecha ? rb.ordenes + ' órdenes, ' + rb.fallidas + ' fallidas' : '—';
+  $('pos-title').textContent = 'Las ' + d.posiciones.length + ' posiciones';
+  const tb = $('pos'); tb.replaceChildren();
+  d.posiciones.forEach((p) => {
+    const tr = document.createElement('tr');
+    [[p.ticker], [num(p.peso_pct, 2) + '%'], [usd(p.valor_usd)], [pct(p.hoy_pct), p.hoy_pct], [pct(p.resultado_pct), p.resultado_pct]].forEach(([t, v]) => {
+      const td = document.createElement('td'); td.textContent = t;
+      if (v !== undefined) td.className = v >= 0 ? 'ok' : 'bad';
+      tr.append(td);
+    });
+    tb.append(tr);
+  });
+  chart(d); age();
+}
+
+function age() {
+  if (!DATA) return;
+  const min = Math.max(0, Math.round((Date.now() - Date.parse(DATA.actualizado_utc)) / 60000));
+  const e = $('actualizado');
+  const txt = min < 1 ? 'hace menos de un minuto' : min < 60 ? 'hace ' + min + ' min' : min < 2880 ? 'hace ' + Math.round(min / 60) + ' h' : 'hace ' + Math.round(min / 1440) + ' días';
+  const stale = DATA.mercado_abierto && min > 20;
+  e.textContent = 'Datos de ' + txt + (stale ? ' (atrasados: la actualización automática está demorada)' : '');
+  e.className = stale ? 'stale' : '';
+}
+
+function chart(d) {
+  const el = $('chart'); el.replaceChildren();
+  const rows = d.curva.map((r) => ({f: r.fecha, a: (r.cuenta / d.inicio.usd - 1) * 100, b: (r.sp500 / d.inicio.usd - 1) * 100, av: r.cuenta, bv: r.sp500}));
+  rows.unshift({f: null, a: 0, b: 0, av: d.inicio.usd, bv: d.inicio.usd});
+  const NS = 'http://www.w3.org/2000/svg';
+  const W = Math.max(el.clientWidth - 12, 260), H = 300, m = {t: 14, r: 14, b: 26, l: 46};
+  const mk = (n, at) => { const e = document.createElementNS(NS, n); for (const k in at) e.setAttribute(k, at[k]); return e; };
+  let lo = Math.min(...rows.map((r) => Math.min(r.a, r.b))), hi = Math.max(...rows.map((r) => Math.max(r.a, r.b)));
+  const step = [0.5, 1, 2, 5, 10, 20, 50].find((s) => (hi - lo) / s <= 6) || 100;
+  lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step; if (hi === lo) hi = lo + step;
+  const x = (i) => m.l + (W - m.l - m.r) * (rows.length > 1 ? i / (rows.length - 1) : 0);
+  const y = (v) => m.t + (H - m.t - m.b) * (1 - (v - lo) / (hi - lo));
+  const svg = mk('svg', {viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Rendimiento acumulado de la cuenta y del S&P 500 desde el inicio'});
+  for (let v = lo; v <= hi + 1e-9; v += step) {
+    svg.append(mk('line', {x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: 'var(--line)', 'stroke-width': Math.abs(v) < 1e-9 ? 1.5 : 1}));
+    const t = mk('text', {x: m.l - 8, y: y(v) + 4, 'text-anchor': 'end'}); t.textContent = sign(v) + num(v, step < 1 ? 1 : 0) + '%'; svg.append(t);
+  }
+  const every = Math.max(1, Math.ceil((rows.length - 1) / Math.max(2, Math.floor(W / 90))));
+  for (let i = rows.length - 1; i >= 1; i -= every) {
+    const t = mk('text', {x: x(i), y: H - 6, 'text-anchor': i === rows.length - 1 ? 'end' : 'middle'}); t.textContent = dia(rows[i].f); svg.append(t);
+  }
+  const path = (k) => rows.map((r, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(r[k]).toFixed(1)).join('');
+  svg.append(mk('path', {d: path('b'), fill: 'none', stroke: 'var(--b)', 'stroke-width': 2, 'stroke-linejoin': 'round'}));
+  svg.append(mk('path', {d: path('a'), fill: 'none', stroke: 'var(--a)', 'stroke-width': 2.5, 'stroke-linejoin': 'round'}));
+  const rule = mk('line', {y1: m.t, y2: H - m.b, stroke: 'var(--muted)', 'stroke-dasharray': '3 3', visibility: 'hidden'});
+  const da = mk('circle', {r: 4.5, fill: 'var(--a)', visibility: 'hidden'}), db = mk('circle', {r: 4.5, fill: 'var(--b)', visibility: 'hidden'});
+  svg.append(rule, db, da); el.append(svg);
+  const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; el.append(tip);
+  const show = (ev) => {
+    const box = svg.getBoundingClientRect(), k = W / box.width;
+    const px = (ev.clientX - box.left) * k;
+    const i = Math.max(0, Math.min(rows.length - 1, Math.round((px - m.l) / (W - m.l - m.r) * (rows.length - 1))));
+    const r = rows[i];
+    rule.setAttribute('x1', x(i)); rule.setAttribute('x2', x(i));
+    da.setAttribute('cx', x(i)); da.setAttribute('cy', y(r.a)); db.setAttribute('cx', x(i)); db.setAttribute('cy', y(r.b));
+    [rule, da, db].forEach((e) => e.setAttribute('visibility', 'visible'));
+    tip.replaceChildren();
+    [[r.f ? dia(r.f) : 'Inicio', 'muted'], ['Cuenta ' + usd(r.av) + ' (' + pct(r.a) + ')'], ['S&P 500 ' + usd(r.bv) + ' (' + pct(r.b) + ')']].forEach(([t, c]) => {
+      const l = document.createElement('div'); l.textContent = t; if (c) l.className = c; tip.append(l);
+    });
+    tip.hidden = false;
+    const sx = x(i) / k + 6, tw = tip.offsetWidth, max = el.clientWidth - tw - 4;
+    tip.style.left = Math.max(4, Math.min(max, sx + 12 + tw > el.clientWidth ? sx - tw - 12 : sx + 12)) + 'px';
+  };
+  const hide = () => { tip.hidden = true; [rule, da, db].forEach((e) => e.setAttribute('visibility', 'hidden')); };
+  svg.addEventListener('pointermove', show); svg.addEventListener('pointerdown', show); svg.addEventListener('pointerleave', hide);
+}
+
+load();
+setInterval(load, 120000);
+setInterval(age, 30000);
+let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (DATA) chart(DATA); }, 150); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+</script>
+</body>
+</html>

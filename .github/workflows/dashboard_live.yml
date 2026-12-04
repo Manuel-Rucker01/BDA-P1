@@ -1,0 +1,68 @@
+name: Dashboard data (live)
+
+# Public dashboard (ops/site/index.html on GitHub Pages) reads data.json from the
+# orphan branch `dashboard-data`. This job rewrites that file every ~2 minutes
+# while the US market is open (one amended commit, force-pushed: no history
+# growth, and GITHUB_TOKEN pushes trigger no other workflow). READ-ONLY on the
+# paper account: ops/site/build_data.py only issues GET requests.
+#
+# GitHub starts scheduled runs late (hours, at times), so there are several
+# start slots; the concurrency group keeps a single loop alive and a queued run
+# takes over when the previous one hits its 5.5 h budget.
+
+on:
+  schedule:
+    - cron: "35 13 * * 1-5"
+    - cron: "5 15 * * 1-5"
+    - cron: "35 16 * * 1-5"
+    - cron: "5 18 * * 1-5"
+    - cron: "35 19 * * 1-5"
+    - cron: "20 21 * * 1-5"   # after the close: final values of the day
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bda-dashboard-live
+  cancel-in-progress: false
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      ALPACA_API_KEY_MONTHLY: ${{ secrets.ALPACA_API_KEY_MONTHLY }}
+      ALPACA_SECRET_KEY_MONTHLY: ${{ secrets.ALPACA_SECRET_KEY_MONTHLY }}
+      BDA_DRAWDOWN_LIMIT_PCT: ${{ vars.BDA_DRAWDOWN_LIMIT_PCT || '15' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Refresh data.json until the market closes
+        run: |
+          set -u
+          URL="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if ! git clone -q --depth 1 --branch dashboard-data "$URL" _data 2>/dev/null; then
+            mkdir _data && git -C _data init -q && git -C _data checkout -q --orphan dashboard-data
+            git -C _data remote add origin "$URL"
+          fi
+          git -C _data config user.name "github-actions[bot]"
+          git -C _data config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          END=$((SECONDS + 19800)); FAILS=0
+          while :; do
+            if python ops/site/build_data.py --prev _data/data.json --out _data/data.json | tee status.txt; then
+              FAILS=0
+              git -C _data add data.json
+              git -C _data commit -q --amend -m "dashboard data" 2>/dev/null || git -C _data commit -q -m "dashboard data"
+              git -C _data push -q -f origin dashboard-data
+            else
+              FAILS=$((FAILS + 1)); echo "refresh failed ($FAILS in a row)"
+              [ "$FAILS" -ge 10 ] && exit 1
+            fi
+            grep -q "open=False" status.txt && break
+            [ "$SECONDS" -ge "$END" ] && break
+            sleep 110
+          done
