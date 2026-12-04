@@ -104,6 +104,7 @@ const num = (v, n) => Math.abs(v).toLocaleString('es-AR', {minimumFractionDigits
 const sign = (v) => (v > 0 ? '+' : v < 0 ? '−' : '');
 const pct = (v) => sign(v) + num(v, 2) + '%';
 const pts = (v) => sign(v) + num(v, 2) + ' pts';
+const pct1 = (v) => sign(v) + num(v, 1) + '%';
 const dia = (s) => { const p = s.split('-'); return (+p[2]) + ' ' + MESES[+p[1] - 1]; };
 const setPct = (id, v, f) => { const e = $(id); e.textContent = (f || pct)(v); e.className = (e.className.replace(/\b(ok|bad)\b/g, '') + ' ' + (v >= 0 ? 'ok' : 'bad')).trim(); };
 let DATA = null;
@@ -149,7 +150,7 @@ function render(d) {
   const tb = $('pos'); tb.replaceChildren();
   d.posiciones.forEach((p) => {
     const tr = document.createElement('tr');
-    [[p.ticker], [num(p.peso_pct, 2) + '%'], [usd(p.valor_usd)], [pct(p.hoy_pct), p.hoy_pct], [pct(p.resultado_pct), p.resultado_pct]].forEach(([t, v]) => {
+    [[p.ticker], [num(p.peso_pct, 2) + '%'], [usd(p.valor_usd)], [pct1(p.hoy_pct), p.hoy_pct], [pct1(p.resultado_pct), p.resultado_pct]].forEach(([t, v]) => {
       const td = document.createElement('td'); td.textContent = t;
       if (v !== undefined) td.className = v >= 0 ? 'ok' : 'bad';
       tr.append(td);
