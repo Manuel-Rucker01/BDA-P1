@@ -1,13 +1,12 @@
 {
- "as_of": "2026-11-27",
- "built": "2026-11-30",
+ "as_of": "2026-12-04",
+ "built": "2026-12-06",
  "keep_per_cik": 3,
- "rows": 12380,
- "ciks": 4322,
- "last_event": "2026-11-27",
- "bytes": 46731,
- "source": "incremental top-up from the committed snapshot (trading_agent/snapshot_refresh.py): EDGAR daily index + per-CIK submissions JSON (v3/earnlive.fetch) on top of the previous snapshot's retained events",
- "note": "Round-11 earn_blackout input. Refresh: `python -m DataAnalysisPipeline2.v3.altlive refresh` then `python -m DataAnalysisPipeline2.trading_agent.altall snapshot`; the bot skips the blackout when as_of is older than BDA_EARN_MAX_AGE_DAYS before the decision date.",
- "raw_8k_202_events_added": 1,
- "refreshed_from": "2026-11-25"
+ "rows": 12384,
+ "ciks": 4326,
+ "last_event": "2026-12-03",
+ "raw_8k_202_events": 143141,
+ "bytes": 46771,
+ "source": "EDGAR 8-K item 2.02: bulk submissions.zip ($BDA_DATA_V3/sec_earn/events.parquet) + daily index / per-CIK submissions JSON top-up (v3/earnlive.py)",
+ "note": "Round-11 earn_blackout input. Refresh: `python -m DataAnalysisPipeline2.v3.altlive refresh` then `python -m DataAnalysisPipeline2.trading_agent.altall snapshot`; the bot skips the blackout when as_of is older than BDA_EARN_MAX_AGE_DAYS before the decision date."
 }

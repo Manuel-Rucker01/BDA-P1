@@ -1,7 +1,7 @@
 {
- "insider_as_of": "2026-11-27",
- "insider_last_filing": "2026-11-27",
- "insider_window_start": "2025-10-23",
+ "insider_as_of": "2026-12-04",
+ "insider_last_filing": "2026-12-04",
+ "insider_window_start": "2025-10-30",
  "si_last_settlement": "2026-11-13",
  "si_settlements": [
   "2026-07-15",
@@ -14,16 +14,15 @@
   "2026-10-30",
   "2026-11-13"
  ],
- "built": "2026-11-30",
+ "built": "2026-12-06",
  "rows": {
-  "insider_events": 125421,
+  "insider_events": 127144,
   "finra_si": 117043
  },
  "bytes": {
-  "insider_events.parquet": 2403578,
+  "insider_events.parquet": 2435485,
   "finra_si.parquet": 1445516
  },
- "source": "incremental top-up from the committed snapshot (trading_agent/snapshot_refresh.py): EDGAR daily Form 4/5 feed + FINRA bi-monthly files on top of the previous snapshot",
- "note": "Refresh before each monthly rebalance: `python -m DataAnalysisPipeline2.v3.altlive refresh` then `python -m DataAnalysisPipeline2.trading_agent.altall snapshot`; the bot rejects it when the insider feed is older than BDA_ALT_INSIDER_MAX_AGE_DAYS or a FINRA file that is already public is missing.",
- "refreshed_from": "2026-11-25"
+ "source": "local caches: SEC bulk quarters + daily EDGAR Form 4 feed ($BDA_DATA_V3/sec_insider), FINRA bi-monthly files ($BDA_DATA_V3/finra_si)",
+ "note": "Refresh before each monthly rebalance: `python -m DataAnalysisPipeline2.v3.altlive refresh` then `python -m DataAnalysisPipeline2.trading_agent.altall snapshot`; the bot rejects it when the insider feed is older than BDA_ALT_INSIDER_MAX_AGE_DAYS or a FINRA file that is already public is missing."
 }
