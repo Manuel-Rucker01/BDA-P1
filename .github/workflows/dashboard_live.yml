@@ -6,26 +6,20 @@ name: Dashboard data (live)
 # growth, and GITHUB_TOKEN pushes trigger no other workflow). READ-ONLY on the
 # paper account: ops/site/build_data.py only issues GET requests.
 #
-# GitHub starts scheduled runs late (hours, at times), so there are several
-# start slots; the concurrency group keeps a single loop alive and a queued run
-# takes over when the previous one hits its 5.5 h budget.
+# GitHub starts scheduled runs late (2026-12-07/08: the six sparse daily slots
+# arrived 8-14 hours late, after the close, so the page was stale all session).
+# So the trigger is dense -- every 15 minutes around market hours -- and each
+# run first looks at the branch: if data.json is under 4 minutes old and the
+# market is open, another loop is alive and this run exits at once. Whichever
+# run GitHub delivers first during the session starts the loop.
 
 on:
   schedule:
-    - cron: "35 13 * * 1-5"
-    - cron: "5 15 * * 1-5"
-    - cron: "35 16 * * 1-5"
-    - cron: "5 18 * * 1-5"
-    - cron: "35 19 * * 1-5"
-    - cron: "20 21 * * 1-5"   # after the close: final values of the day
+    - cron: "*/15 13-21 * * 1-5"
   workflow_dispatch:
 
 permissions:
   contents: write
-
-concurrency:
-  group: bda-dashboard-live
-  cancel-in-progress: false
 
 jobs:
   live:
@@ -48,6 +42,9 @@ jobs:
           if ! git clone -q --depth 1 --branch dashboard-data "$URL" _data 2>/dev/null; then
             mkdir _data && git -C _data init -q && git -C _data checkout -q --orphan dashboard-data
             git -C _data remote add origin "$URL"
+          fi
+          if [ -f _data/data.json ] && python -c "import json,sys,datetime as d; j=json.load(open('_data/data.json')); a=(d.datetime.now(d.timezone.utc)-d.datetime.strptime(j['actualizado_utc'],'%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=d.timezone.utc)).total_seconds(); sys.exit(0 if j.get('mercado_abierto') and a < 240 else 1)"; then
+            echo "another loop is alive (data.json is fresh); nothing to do"; exit 0
           fi
           git -C _data config user.name "github-actions[bot]"
           git -C _data config user.email "41898282+github-actions[bot]@users.noreply.github.com"
