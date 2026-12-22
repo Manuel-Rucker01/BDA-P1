@@ -1011,7 +1011,7 @@ def adopt_r15(trials: dict, inc: dict, passed_gate: dict) -> dict:
 R16_BASE_TRIAL = "lev125"
 R16_TRIALS = ("fix_book", "fix_all")
 R16_SIGNAL = "r16_sn30_altall_hd_fix_all"           # walk-forward predictions of fix_all (wf dir)
-R16_DATASET = "r16_dataset_fix_all"                 # its weekly frame (weekly_<name>.parquet)
+R16_DATASET = "r16_weekly_fix_all"                  # its weekly frame (<name>.parquet in the v3 dir)
 R16_LEVS = {"lev": R13_LEV, "unlev": 1.0}
 R16_A_SYMBOLS = ("TVIX", "VIIX", "ZIV", "DSLV", "DGLD")
 R16_A_SHARED_MIN = 3
