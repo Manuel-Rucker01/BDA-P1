@@ -995,3 +995,65 @@ def adopt_r15(trials: dict, inc: dict, passed_gate: dict) -> dict:
         out["selected"] = max(pool, key=lambda k: trials[k]["sharpe"])
         out["adopt"] = bool(out["adoptable"])
     return out
+
+
+# --------------------------------------------------------------------------- #
+# Round 16 (pre-registered 2026-12-22; results/round16_preregistration.md, data
+# rules in results/round16_addendum_data.md, committed before either trial was
+# run): repaired baseline. Two trials on the Round-13 lev125 machinery, both
+# also reported at 1.0x (the Round-11 earn_blackout sleeve):
+#  fix_book  stored sn30_altall_hd predictions, book corrections (a) + (b)
+#  fix_all   corrections (a)-(e) on the dataset, walk-forward retrained, same book
+# (a) not common stock, (b) one share class per issuer, (c) foreign filers:
+# market-cap features missing, (d) split-adjusted share counts, (e) foreign
+# filers without a CIK for the insider hot-deck. Gate thresholds unchanged.
+# --------------------------------------------------------------------------- #
+R16_BASE_TRIAL = "lev125"
+R16_TRIALS = ("fix_book", "fix_all")
+R16_SIGNAL = "r16_sn30_altall_hd_fix_all"           # walk-forward predictions of fix_all (wf dir)
+R16_DATASET = "r16_dataset_fix_all"                 # its weekly frame (weekly_<name>.parquet)
+R16_LEVS = {"lev": R13_LEV, "unlev": 1.0}
+R16_A_SYMBOLS = ("TVIX", "VIIX", "ZIV", "DSLV", "DGLD")
+R16_A_SHARED_MIN = 3
+R16_A_NAME_REGEX = (r"NextShares|ETMF|STRATS|CorTS|PPLUS|PreferredPlus|\bTr(ust)? Cert|Trust Certificates|\bFD\b|"
+                    r"\bBD TR\b|Income Term Trust|Strategic Municipals|Capital Securities|Subunits")
+R16_A_FINRA_CLASSES = ("etf", "fund", "note", "preferred")
+R16_A_FINRA_GRACE_DAYS = 31
+R16_A_N_IDS = 444
+R16_A_SHA16 = "9e1cac2534ad9783"                    # sha256 of the sorted, comma-joined removed ids
+R16_FOREIGN_FORMS = r"^(20|40)-F"
+R16_MCAP_COLS = ("log_mcap", "ep", "bp", "sp", "cfp")
+R16_SHARES_ALT_COLS = ("si_ratio",)
+R16_SPLIT_MIN_RATIO = 1.45
+R16_SPLIT_FWD_RATIOS = (1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50, 100)
+R16_SPLIT_FWD_TOL = 0.015
+R16_CHECK_TOL = 1e-9
+R16_LEV_DD_FLOOR = MAX_DD_FLOOR                     # -35%, the Round-13 adoption condition
+R16_LIVE_IC_TOL = 0.005
+R16_LIVE_SHARPE_TOL = 0.03
+N_TRIALS_R16 = N_TRIALS_R15 + len(R16_TRIALS)                           # 115 + 2 = 117
+
+
+def decide_r16(check_passed: bool, fix_all_done: bool, dd: dict, holdout_ic: dict, sharpe_excess: dict) -> dict:
+    """The three decisions fixed in the pre-registration (reported, not acted on).
+    ``dd``: reference name -> {'lev': max DD at 1.25x, 'unlev': max DD at 1.0x};
+    ``holdout_ic``: {'fix_all', 'stored'}; ``sharpe_excess``: {'fix_all',
+    'fix_book'} (1.25x books, returns in excess of DTB3)."""
+    ref = "fix_all" if (fix_all_done and check_passed) else "fix_book"
+    d = dd[ref]
+    back_to_1x = bool(d["lev"] < R16_LEV_DD_FLOOR and d["unlev"] >= R16_LEV_DD_FLOOR)
+    out = {"reference": ref,
+           "leverage": {"max_dd_lev": d["lev"], "max_dd_unlev": d["unlev"], "floor": R16_LEV_DD_FLOOR,
+                        "lev_breaches_floor": bool(d["lev"] < R16_LEV_DD_FLOOR),
+                        "unlev_within_floor": bool(d["unlev"] >= R16_LEV_DD_FLOOR),
+                        "recommend_return_to_1x": back_to_1x}}
+    if fix_all_done:
+        ic_ok = bool(holdout_ic["fix_all"] >= holdout_ic["stored"] - R16_LIVE_IC_TOL - 1e-12)
+        sh_ok = bool(sharpe_excess["fix_all"] >= sharpe_excess["fix_book"] - R16_LIVE_SHARPE_TOL - 1e-12)
+        out["live_artefact"] = {"holdout_ic_ok": ic_ok, "sharpe_excess_ok": sh_ok,
+                                "eligible_for_later_step": bool(ic_ok and sh_ok),
+                                "still_required": "live feature path shown to match the corrected research "
+                                                  "features on a common date (not done in Round 16)"}
+    else:
+        out["live_artefact"] = {"eligible_for_later_step": False, "reason": "fix_all not completed"}
+    return out
