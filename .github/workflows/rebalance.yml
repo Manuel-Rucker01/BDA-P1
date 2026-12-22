@@ -98,7 +98,11 @@ jobs:
       # (gross = 1.25 x BDA_TARGET_EXPOSURE), clamped to [1.0, 1.5]. Only on that path, and only
       # if the account is margin-enabled (multiplier >= 2) with enough Reg-T buying power
       # (+5% cushion); every fallback trades at 1.0x. Off: repository variable BDA_LEVERAGE=1.
-      BDA_LEVERAGE: ${{ vars.BDA_LEVERAGE || '1.25' }}
+      # 2026-12-22 (user decision after Round 16): back to 1.0x. On the repaired baseline the
+      # 1.25x book has max DD -36.96%, below the -35% floor that Round 13's adoption required;
+      # at 1.0x it is -30.08%. vars.BDA_LEVERAGE=1.0 and the default here both say 1.0.
+      # NOTE: ops/mc_bands.json is still frozen on the levered r13_lev125 stream.
+      BDA_LEVERAGE: ${{ vars.BDA_LEVERAGE || '1.0' }}
       # Optional: with a SEC_USER_AGENT secret the runner tops up the Form 4 feed since the
       # snapshot (<= 8 req/s, time-boxed); without it the committed snapshot is used.
       SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
