@@ -1787,3 +1787,78 @@ No trial passes the gate (all fail b3).
 * `delev_dd` starts the window at 1.00x for its first 12 sessions, because the DD machine runs from 2016 (addendum item 1). This makes no material difference: those sessions return 3.5% vs 4.3%.
 * The addendum's item 13 says "108 booked prior Sharpe ratios". The correct count, enforced by the code's assertion, is 104 prior + 5 = 109, as in Round 14's 104. This is a wording error in the addendum, not a change of method.
 * Book costs are at $100M AUM. Scaling trades use the stock cost model at the latest weekly decision date's spreads, sigma and ADV.
+
+## Round 16: repaired baseline (`fix_book`, `fix_all`), 2 trials, N = 117
+
+Pre-registered in `results/round16_preregistration.md` (commit f042060). The data rules for corrections (a)-(e) and the `R16_*` constants (`v3/gate.py`, `decide_r16`) are in `results/round16_addendum_data.md`, commit 532bb04, made before any trial was run. That commit was **not pushed** (the round was run on a worktree branch with an instruction not to push); the pre-registration says "committed and pushed". Code: `v3/round16.py`; tests: `v3/tests/test_round16.py` (commit 8cecc3c, also before the trials). Outputs (eval dir): `r16_{check,fix_book,fix_all}_{lev,unlev}_{daily,log}.parquet`, `r16_check_{base,frame,wf}.json`, `r16_frame_info.json`, `results_r16.json`, `gate_r16.json`; data: `v3model/r16_{removed_ids,split_events,weekly_fix_all}.parquet`, `wf/r16_sn30_altall_hd_fix_all.{parquet,json}`. No stored file was overwritten. One run per trial, no re-run.
+
+**Verdict: this round has no winner. It replaces the reference numbers.** The repaired book is slightly worse than the stored one on every headline number, and its 1.25x version breaches the −35% drawdown floor that `lev125` was adopted under. Nothing is wired and nothing in the live bot was changed.
+
+**Corrections** (rules and audit in the addendum; rows are eligible weekly rows of the 1,553,696 in the frame):
+
+| | rule | affected | reviewer's claim |
+|---|---|---|---|
+| (a) | 444 ticker ids removed: the 5 named ETNs, shared-issuer-name products, product names, and unnamed symbols that FINRA names as ETF / fund / note / preferred | 2,765 rows, 60 ids ever eligible | confirmed; but the 5 ETNs are *named* rows that the ETF-likeness test never saw, and it would not have flagged them |
+| (b) | one class per issuer and date: highest ADV, the live rule, with the point-in-time CIK | 7,093 rows, 26 issuers | confirmed (the live rule is in `optimized.py`, not `bot.py`) |
+| (c) | foreign filers (any 20-F / 40-F): `log_mcap`, `ep`, `bp`, `sp`, `cfp`, `si_ratio` set to missing (no ADR ratio in the store) | 158,429 rows (10.3%) | confirmed (BABA $1.4T, TSM $4.5T, TM $2.8T in mid-2024) |
+| (d) | shares × price-implied split ratio between the ex-date and the next filing | 3,235 rows, 512 ids (3,383 split events) | confirmed |
+| (e) | foreign filers have no CIK for the insider hot-deck | 158,429 rows | premise confirmed; the claimed 2026 regime change is not visible in the research store (insider data end 2026-03-31) |
+
+The counts for (b)-(e) are after the earlier corrections, so they are 3 to 514 rows lower than the addendum's stand-alone counts. The corrected frame has 1,543,838 rows.
+
+**Engineering checks.** All three are exact.
+* Required: the Round-16 runner with no correction reproduces `r13_lev125_daily`: max |diff| 0.0 on `ret`, `stock`, `financing` and the per-rebalance costs, 1,951 sessions, same index. The 1.0x runner reproduces `r13_earn_blackout_daily` the same way.
+* The frame builder with every correction off gives back the stored `weekly_dataset_r8` features and target: max |diff| 0.0 over 65 features × 1,553,696 rows.
+* The walk-forward on the stored frame gives back the stored `sn30_altall_hd` predictions: max |diff| 0.0. So every difference below comes from the corrections, not from retraining noise.
+
+The window is 2019-02-01 .. 2026-11-04. "Excess" is the daily return minus DTB3 / 252 (the Round-11 rate file; mean 2.7%/yr). The DSR uses 111 booked Sharpe ratios (109 prior + the two 1.25x trial books) with N = 117. The 1.0x books are the same two trials without leverage (the `earn_blackout` sleeve), not further trials.
+
+| book | CAGR | Sharpe raw / excess | max DD | IR vs SPY [95% CI] | turnover / rebalance | DSR raw / excess (N=117) | gate |
+|---|---|---|---|---|---|---|---|
+| `lev125` as stored, 1.25x | 17.92% | 0.977 / 0.828 | −33.97% | +0.124 [−0.54, 0.77] | 23.7% | 0.789 / 0.654 | FAIL (b3) |
+| `fix_book`, 1.25x | 17.64% | 0.933 / 0.790 | **−36.90%** | +0.118 [−0.56, 0.79] | 23.7% | 0.750 / 0.613 | FAIL (b2, b3) |
+| **`fix_all`, 1.25x** | 17.19% | 0.913 / 0.771 | **−36.96%** | +0.086 [−0.58, 0.75] | 22.9% | 0.732 / 0.593 | FAIL (b2, b3) |
+| as stored, 1.0x (`earn_blackout`) | 15.57% | 1.044 / 0.859 | −27.73% | −0.101 [−0.79, 0.51] | 19.2% | 0.837 / 0.684 | FAIL (b3, r5) |
+| `fix_book`, 1.0x | 15.34% | 1.001 / 0.822 | −29.96% | −0.113 [−0.79, 0.52] | 19.3% | 0.804 / 0.645 | FAIL (b3, r5) |
+| **`fix_all`, 1.0x** | 15.10% | 0.987 / 0.807 | −30.08% | −0.132 [−0.79, 0.50] | 18.6% | 0.793 / 0.631 | FAIL (b3, r5) |
+| SPY | 16.14% | 0.888 / 0.741 | −33.79% | – | – | – | – |
+
+Every max drawdown is the COVID crash (2020-02-19 .. 03-23); outside February-April 2020 the 1.25x books are at −20.8% (stored), −21.0% (`fix_book`) and −21.6% (`fix_all`). Realised beta to SPY rises from 0.79 to 0.83 at 1.25x. Every optimizer solve was `solved`.
+
+Calendar-year returns at 1.25x (2019 from February, 2026 to 11-04):
+
+| year | stored | `fix_book` | `fix_all` | SPY |
+|---|---|---|---|---|
+| 2019 | 23.6% | 24.2% | 24.0% | 21.5% |
+| 2020 | 47.6% | 45.2% | 40.8% | 18.5% |
+| 2021 | 28.7% | 29.3% | 28.8% | 28.6% |
+| 2022 | −6.8% | −6.7% | −7.5% | −18.2% |
+| 2023 | 6.7% | 6.6% | 13.8% | 26.2% |
+| 2024 | 24.1% | 23.9% | 20.1% | 24.9% |
+| 2025 | 7.1% | 4.8% | 5.7% | 17.7% |
+| 2026 YTD | 15.5% | 16.9% | 13.6% | 13.3% |
+
+**Signal.** Weekly OOS IC vs the 30-session return: stored 0.0734 (NW t 5.10), `fix_all` 0.0723 (t 5.05); within the top 1000 0.0208 vs 0.0176. Holdout IC proxy (2026 fold, gate-c window): stored 0.1622 on its own rows (0.1622 on `fix_all`'s rows), **`fix_all` 0.1535**.
+
+### Decisions fixed in advance: which conditions are met (reported, not acted on)
+
+* **Reference.** `fix_all` completed and the engineering check passed, so **`fix_all` is the incumbent reference for later rounds.** Its numbers replace the stored `lev125` numbers: 17.19% CAGR, Sharpe 0.913 raw / 0.771 excess, max DD −36.96%, IR vs SPY +0.086, DSR 0.732 raw / 0.593 excess at N = 117.
+* **Leverage.** The condition is **met**: the new reference at 1.25x has a max DD of −36.96%, below −35%, and at 1.0x −30.08%, within it. The round therefore **recommends returning the paper bot to 1.0x** (`BDA_LEVERAGE=1`). That is the owner's decision; nothing was changed. The same holds for `fix_book` (−36.90% / −29.96%).
+* **Live artefact.** **Not met.** The excess-return Sharpe condition holds (0.771 ≥ 0.790 − 0.03 = 0.760). The holdout condition fails: 0.1535 < 0.1622 − 0.005 = 0.1572. The corrected model is not a candidate for the live artefact, and the live feature path was not compared with the corrected features.
+* No other use of the results.
+
+### Findings
+
+* **The stored book's edge over the −35% floor depended on what the corrections remove.** Removing the non-stock products and duplicate classes alone (`fix_book`) takes the COVID drawdown from −34.0% to −36.9% at 1.25x and from −27.7% to −30.0% at 1.0x, and costs 0.04 of Sharpe. Which removed holdings did it was not decomposed here (the book logs do not store holdings); the reviewer's observation that the book held volatility ETNs in March 2020 is consistent with it, but that attribution is an inference, not a measurement of this round.
+* **The dataset corrections (c)-(e) cost a little more, within noise.** `fix_all` is 0.45 points of CAGR and 0.02 of Sharpe below `fix_book`, with the same drawdown. Year by year the two differ in both directions (2023 +7.2 points, 2020 −4.4, 2024 −3.8), which is what a retrained model on about 10% changed rows looks like. The IC is unchanged to the second decimal.
+* **On excess returns the picture is plainer.** Sharpe ratios fall by about 0.15-0.19 once the T-bill rate is subtracted, and no book has a DSR above 0.69 on that basis. The repaired 1.25x book is at 0.771 against SPY's 0.741.
+* **Against SPY nothing changed.** IR vs SPY is +0.09 (1.25x) or −0.13 (1.0x) with CIs from about −0.6 to +0.8. The repaired 1.0x book makes 1.0 point of CAGR less than SPY with a 3.7-point smaller max drawdown.
+
+### Caveats
+
+* (c) is the "set to missing" branch for **all** foreign filers, including 40-F filers and direct listings whose stored market cap was right: the store has no ADR ratio. The risk model, the book's market caps and `r5/prep.pkl` are unchanged (the risk model already masked foreign-filer market caps).
+* (d) corrects only reverse splits and forward splits of 1.45 or more near a standard ratio. Against the next filing's share count the adjustment is confirmed for 83% of forward splits but only 40% of reverse splits (reverse splits of micro-caps coincide with large issuance), so for reverse splits it is an approximation.
+* (a) is not complete: 1,272 unnamed ticker ids have no FINRA name inside their bar span, and closed-end funds whose name carries no product term stay in. Royalty trusts and BDCs stay on purpose.
+* Found and not fixed (outside (a)-(e)): the share count behind `si_ratio` comes from the hot-deck donor's market cap for names without an EDGAR record.
+* Proxy sectors and stored labels were not recomputed after (a) and (b).
+* The drawdown verdict rests on one event, as it did when `lev125` was adopted.
