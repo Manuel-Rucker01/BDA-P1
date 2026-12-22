@@ -326,25 +326,47 @@ def main():
 
 
 
+class AltallBookNotBuilt(RuntimeError):
+    """optimized_v3 was requested on the altall scores but another book came out."""
+
+
+def may_fall_back(exc) -> bool:
+    """Only "the altall input / book is unavailable" may trade the production
+    signal instead. Anything else (credentials, network, a bug) aborts WITHOUT
+    orders so the next scheduled slot retries: on 2026-12-01 a credentials error
+    traded the fallback book and the fixed run then traded again, $274k of
+    notional against ~$147k for going straight to the target.
+    ``BDA_SIGNAL_FALLBACK=any`` restores the old "any exception" behaviour."""
+    if os.environ.get("BDA_SIGNAL_FALLBACK", "").strip().lower() == "any":
+        return True
+    from . import altall
+    return isinstance(exc, (altall.AltDataUnavailable, AltallBookNotBuilt))
+
+
 def run_with_signal_fallback(agent, args, universe, requested_tickers, score=None):
     """``score`` (default ``_score_and_construct``) with the loaded artefact.
 
-    With the altall signal, ANY exception -- or an optimized_v3 request that
-    did not end in an optimized_v3 book on the altall scores -- switches the
-    agent to the production artefact and re-runs the whole production path
-    (universe, data, inference, optimized_v3 -> long_only_v3) from scratch.
-    Production-signal failures propagate as before."""
+    With the altall signal, an ``AltDataUnavailable`` -- or an optimized_v3
+    request that did not end in an optimized_v3 book on the altall scores --
+    switches the agent to the production artefact and re-runs the whole
+    production path (universe, data, inference, optimized_v3 -> long_only_v3)
+    from scratch. Any other altall failure propagates (no orders; see
+    ``may_fall_back``). Production-signal failures propagate as before."""
     score = score or _score_and_construct
     try:
         out = score(agent, args, universe)
         c = agent.last_construction or {}
         if (agent.signal == "altall" and args.strategy == "optimized_v3"
                 and c.get("construction") != "optimized_v3"):
-            raise RuntimeError(f"optimized_v3 not built on the altall signal "
-                               f"({c.get('fallback_reason', 'unknown reason')})")
+            raise AltallBookNotBuilt(f"optimized_v3 not built on the altall signal "
+                                     f"({c.get('fallback_reason', 'unknown reason')})")
         return out
     except Exception as e:
         if agent.signal != "altall":
+            raise
+        if not may_fall_back(e):
+            print(f"[ERROR] altall failed ({type(e).__name__}: {e}); this is not an alt-data outage, "
+                  f"so the production fallback is NOT traded. No orders; the next slot retries.")
             raise
         agent.use_production(f"altall failed after load: {type(e).__name__}: {e}")
         config.TICKERS = list(requested_tickers)

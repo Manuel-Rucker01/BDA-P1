@@ -391,6 +391,31 @@ def test_min_trade_size_skips_small_trades(exec_env, monkeypatch):
     assert sorted(res["skipped_small"]) == ["A", "B"]
 
 
+def test_orders_round_to_the_nearest_share_and_leftovers_always_close(exec_env, monkeypatch):
+    """Floor sizing left the 2026-12-01 book ~3 points of gross short of target,
+    and with MIN_ORDER_VALUE=250 (the workflow's value) a small leftover of a
+    dropped name was stranded."""
+    monkeypatch.setattr(config, "MIN_ORDER_VALUE", 250.0, raising=False)
+    fake, ev = _make_exec_client(positions=[("A", 10_000.0), ("C", 168.0)], fill_after=0)
+    monkeypatch.setattr("alpaca.trading.client.TradingClient", fake)
+    monkeypatch.setattr(config, "TICKERS", ["A", "B", "C", "D", "E"], raising=False)
+    res = bot.BDATradingAgent().execute_alpaca_rebalance(
+        {"A": 0.0846, "B": 0.0177, "D": 0.004, "E": 0.0031},
+        prices_df=_prices([("A", 100.0), ("B", 100.0), ("C", 10.0), ("D", 900.0), ("E", 900.0)]),
+        dry_run=False)
+    subs = _submits(ev)
+    assert ("close", "C") in subs                        # $168 leftover, below $250: still closed
+    assert ("submit", "B", "buy", 18.0) in subs          # $1,770 / $100 = 17.7 -> 18, not 17
+    assert ("submit", "A", "sell", 15.0) in subs         # $1,540 / $100 = 15.4 -> 15
+    assert not any(e[1] in ("D", "E") for e in subs)     # $400 and $310 of a $900 share: under half
+    assert sorted(z["ticker"] for z in res["zero_qty"]) == ["D", "E"]
+    assert passes_floor(res)
+
+
+def passes_floor(res):
+    return res["failed"] == 0 and res["skipped_value"] == 0.0
+
+
 def test_v3_knobs_are_env_overridable(monkeypatch):
     import importlib
     monkeypatch.setenv("BDA_MIN_TRADE_PCT", "0.01")

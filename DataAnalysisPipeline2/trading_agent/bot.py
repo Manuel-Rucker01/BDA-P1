@@ -818,12 +818,13 @@ def strategy_uses_regime(strategy):
 
 def passes_min_trade(delta_val, curr_val, target_val, equity):
     """Minimum trade size: |delta| must be >= MIN_ORDER_VALUE and >=
-    MIN_TRADE_PCT x equity. Closing a held position to zero is exempt from the
-    percentage rule so small leftovers never get stranded."""
-    if abs(delta_val) < config.MIN_ORDER_VALUE:
-        return False
+    MIN_TRADE_PCT x equity. Closing a held position to zero is exempt from BOTH
+    rules so small leftovers never get stranded (2026-12-01: with
+    MIN_ORDER_VALUE=250 a $168 leftover of a dropped name stayed in the book)."""
     if target_val == 0.0 and curr_val != 0.0:
         return True
+    if abs(delta_val) < config.MIN_ORDER_VALUE:
+        return False
     return abs(delta_val) >= getattr(config, "MIN_TRADE_PCT", 0.0) * float(equity)
 
 
@@ -2151,15 +2152,16 @@ class BDATradingAgent:
             #            a short (shortable + easy-to-borrow only).
             # Phase-1 orders are waited on (filled / terminal / timeout) before
             # phase 2 is sent, so buys use the cash the sells freed.
-            phase1, phase2, skipped_small = [], [], []
+            phase1, phase2, skipped_small, skipped_value = [], [], [], 0.0
             for ticker in sorted(set(config.TICKERS) | set(current_holdings.keys())):
                 curr_val = current_holdings.get(ticker, 0.0)
                 target_w = target_weights.get(ticker, 0.0)
                 target_val = target_w * equity
                 delta_val = target_val - curr_val
                 if not passes_min_trade(delta_val, curr_val, target_val, equity):
-                    if abs(delta_val) >= config.MIN_ORDER_VALUE:
+                    if abs(delta_val) >= 1.0:      # report every real skip, not only >= MIN_ORDER_VALUE
                         skipped_small.append(ticker)
+                        skipped_value += abs(delta_val)
                     continue
                 flips = (curr_val > 0 > target_val) or (curr_val < 0 < target_val)
                 if target_val == 0.0 or flips:
@@ -2195,7 +2197,7 @@ class BDATradingAgent:
             # One failing order (untradable symbol, rejected size, ...) must not
             # abort the rest of the rebalance: sells run first, so aborting
             # mid-way would leave the book half in cash. Record and continue.
-            n_ok, failures = 0, []
+            n_ok, failures, zero_qty = 0, [], []
 
             # Tag every order so a stateless scheduler can tell "already
             # rebalanced this period" from Alpaca's order history alone.
@@ -2261,7 +2263,13 @@ class BDATradingAgent:
                     order_id = getattr(res, "id", None) if ok else None
                     action = "BUY (Cover)" if trade["curr"] < 0 else "SELL (Liquidate)"
                 else:
-                    qty = int(abs(delta) / ticker_price)
+                    # Nearest whole share, not floor: flooring every leg left the
+                    # 2026-12-01 book at ~1.19x gross against a 1.222x target (COST
+                    # $583 short, SPOT never bought). A reduction never exceeds the
+                    # shares held.
+                    qty = int(abs(delta) / ticker_price + 0.5)
+                    if kind in ("sell", "cover"):
+                        qty = min(qty, int(abs(trade["curr"]) / ticker_price + 1e-9))
                     qty_logged = qty
                     side = OrderSide.BUY if kind in ("buy", "cover") else OrderSide.SELL
                     action = {"buy": "BUY", "cover": "BUY (Cover)", "sell": "SELL",
@@ -2275,6 +2283,7 @@ class BDATradingAgent:
                         ok, res = _try(lambda o=order: client.submit_order(o), ticker)
                         order_id = getattr(res, "id", None) if ok else None
                     else:
+                        zero_qty.append({"ticker": ticker, "value": round(abs(delta), 2)})
                         print(f"  -> [skip] Order value for {ticker} is too small for a whole share (Value: ${abs(delta):,.2f}).")
 
                 # Per-trade structured log (live side, after submit attempt)
@@ -2306,13 +2315,15 @@ class BDATradingAgent:
 
             print(f"[Broker] Rebalance finished: {n_ok} orders submitted, {len(failures)} failed, "
                   f"{len(unfilled)} exposure-reducing orders unfilled at the wait deadline, "
-                  f"{len(skipped_small)} below minimum size.")
+                  f"{len(skipped_small)} below minimum size (${skipped_value:,.0f}), "
+                  f"{len(zero_qty)} under half a share.")
             print("=" * 80)
             n_trades = len(phase1) + len(phase2)
             status = "executed" if n_ok > 0 or not n_trades else "error"
             return {"status": status, "submitted": n_ok, "failed": len(failures),
                     "failures": failures, "unfilled": unfilled,
-                    "skipped_small": skipped_small}
+                    "skipped_small": skipped_small, "skipped_value": round(skipped_value, 2),
+                    "zero_qty": zero_qty}
         except Exception as e:
             print(f"\n[ERROR] Alpaca Broker Execution failure: {e}")
             print("=" * 80)

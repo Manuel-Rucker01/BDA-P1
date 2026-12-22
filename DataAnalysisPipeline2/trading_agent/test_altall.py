@@ -318,13 +318,38 @@ class _FakeAgent:
         self.signal, self.reason = "production", reason
 
 
-def test_run_falls_back_to_production_on_inference_error(monkeypatch):
+def test_run_aborts_without_fallback_on_a_non_data_failure(monkeypatch):
+    """2026-12-01: a credentials RuntimeError traded the fallback book. Only an
+    alt-data outage may; anything else propagates with no second scoring."""
     agent, args = _FakeAgent(), types.SimpleNamespace(strategy="optimized_v3")
+    monkeypatch.delenv("BDA_SIGNAL_FALLBACK", raising=False)
+
+    def score(a, args_, universe):
+        a.calls.append(a.signal)
+        raise RuntimeError("Alpaca credentials not configured")
+    with pytest.raises(RuntimeError, match="credentials"):
+        run.run_with_signal_fallback(agent, args, "full", ["REQ"], score=score)
+    assert agent.calls == ["altall"] and agent.signal == "altall"
+    monkeypatch.setenv("BDA_SIGNAL_FALLBACK", "any")          # explicit opt-out
+    agent2 = _FakeAgent()
+
+    def score2(a, args_, universe):
+        a.calls.append(a.signal)
+        if a.signal == "altall":
+            raise RuntimeError("boom")
+        return (None, None, None, {})
+    run.run_with_signal_fallback(agent2, args, "full", [], score=score2)
+    assert agent2.calls == ["altall", "production"]
+
+
+def test_run_falls_back_to_production_on_alt_data_outage(monkeypatch):
+    agent, args = _FakeAgent(), types.SimpleNamespace(strategy="optimized_v3")
+    monkeypatch.delenv("BDA_SIGNAL_FALLBACK", raising=False)
 
     def score(a, args_, universe):
         a.calls.append(a.signal)
         if a.signal == "altall":
-            raise RuntimeError("feature failure")
+            raise altall.AltDataUnavailable("feature failure")
         a.last_construction = {"construction": "optimized_v3"}
         return (None, "px", "preds", {"AAA": 0.5})
     monkeypatch.setattr(config, "TICKERS", ["X"])
